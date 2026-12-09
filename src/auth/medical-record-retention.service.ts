@@ -142,11 +142,13 @@ export class MedicalRecordRetentionService {
     patientId: string,
     retentionUntil: Date | null,
   ): Promise<void> {
+    // `phoneNormalized` is a STORED generated column (derived from `phone`):
+    // MySQL rejects any explicit write to it, and nulling `phone` already
+    // nulls it. Do not add it to this SET list (same for doctors below).
     await queryRunner.query(
       `UPDATE \`patients\` SET
          \`email\` = NULL,
          \`phone\` = NULL,
-         \`phoneNormalized\` = NULL,
          \`username\` = NULL,
          \`profileImage\` = NULL,
          \`password\` = NULL,
@@ -176,7 +178,6 @@ export class MedicalRecordRetentionService {
       `UPDATE \`doctors\` SET
          \`email\` = NULL,
          \`phone\` = NULL,
-         \`phoneNormalized\` = NULL,
          \`profileImage\` = NULL,
          \`password\` = NULL,
          \`verificationCode\` = NULL,

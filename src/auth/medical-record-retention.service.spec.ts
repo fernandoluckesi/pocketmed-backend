@@ -170,7 +170,6 @@ describe('MedicalRecordRetentionService', () => {
       for (const field of [
         'email',
         'phone',
-        'phoneNormalized',
         'username',
         'profileImage',
         'password',
@@ -180,6 +179,10 @@ describe('MedicalRecordRetentionService', () => {
       ]) {
         expect(sql).toContain(`\`${field}\` = NULL`);
       }
+      // `phoneNormalized` is a STORED generated column (derived from `phone`):
+      // MySQL rejects any explicit write to it, which made deletion fail with
+      // "The value specified for generated column ... is not allowed".
+      expect(sql).not.toContain('phoneNormalized');
       // Kept: without name/CPF the retained record no longer identifies its
       // subject, which would defeat the duty being honoured.
       expect(sql).not.toContain('`name` = NULL');
