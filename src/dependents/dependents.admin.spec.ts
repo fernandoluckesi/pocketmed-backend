@@ -24,7 +24,10 @@ describe('DependentsService - multi-admin & deletion impact', () => {
     update: jest.Mock;
     remove: jest.Mock;
     query: jest.Mock;
+    manager: { transaction: jest.Mock };
   };
+  // Queries run inside `manager.transaction` (the admin transfer).
+  let txQuery: jest.Mock;
   let inviteRepo: {
     findOne: jest.Mock;
     find: jest.Mock;
@@ -65,6 +68,7 @@ describe('DependentsService - multi-admin & deletion impact', () => {
   }
 
   beforeEach(async () => {
+    txQuery = jest.fn().mockResolvedValue(undefined);
     dependentRepo = {
       find: jest.fn(),
       findOne: jest.fn(),
@@ -72,6 +76,11 @@ describe('DependentsService - multi-admin & deletion impact', () => {
       update: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
       query: jest.fn().mockResolvedValue([]),
+      manager: {
+        transaction: jest.fn((cb: (em: { query: jest.Mock }) => Promise<unknown>) =>
+          cb({ query: txQuery }),
+        ),
+      },
     };
     inviteRepo = {
       findOne: jest.fn(),
@@ -159,6 +168,62 @@ describe('DependentsService - multi-admin & deletion impact', () => {
       const result = await service.transferAdmin('dep-1', OTHER_RESP_ID, ADMIN_ID);
 
       expect(result.adminResponsibleId).toBe(OTHER_RESP_ID);
+    });
+
+    it('moves the isAdmin flag (what account deletion reads) in one transaction', async () => {
+      // Regression: the transfer used to update only the legacy pointer, so
+      // the requester stayed the sole admin on the join table and deleting
+      // the account afterwards erased the dependent anyway.
+      mockAdmins({ 'dep-1': [ADMIN_ID] });
+      dependentRepo.findOne.mockResolvedValue({
+        id: 'dep-1',
+        adminResponsibleId: ADMIN_ID,
+        responsibles: [{ id: ADMIN_ID }, { id: OTHER_RESP_ID }],
+      });
+
+      await service.transferAdmin('dep-1', OTHER_RESP_ID, ADMIN_ID);
+
+      expect(dependentRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(txQuery).toHaveBeenCalledWith(expect.stringMatching(/SET isAdmin = 1/), [
+        'dep-1',
+        OTHER_RESP_ID,
+      ]);
+      expect(txQuery).toHaveBeenCalledWith(expect.stringMatching(/SET isAdmin = 0/), [
+        'dep-1',
+        ADMIN_ID,
+      ]);
+      expect(txQuery).toHaveBeenCalledWith(expect.stringMatching(/SET adminResponsibleId/), [
+        OTHER_RESP_ID,
+        'dep-1',
+      ]);
+    });
+
+    it('accepts an admin known only by the isAdmin flag', async () => {
+      // Multi-admin: the requester is an admin but not the legacy pointer.
+      mockAdmins({ 'dep-1': [OTHER_RESP_ID, ADMIN_ID] });
+      dependentRepo.findOne.mockResolvedValue({
+        id: 'dep-1',
+        adminResponsibleId: OTHER_RESP_ID,
+        responsibles: [{ id: ADMIN_ID }, { id: OTHER_RESP_ID }, { id: STRANGER_ID }],
+      });
+
+      await expect(service.transferAdmin('dep-1', STRANGER_ID, ADMIN_ID)).resolves.toMatchObject({
+        adminResponsibleId: STRANGER_ID,
+      });
+    });
+
+    it('rejects a target who is not a responsible, without writing anything', async () => {
+      mockAdmins({ 'dep-1': [ADMIN_ID] });
+      dependentRepo.findOne.mockResolvedValue({
+        id: 'dep-1',
+        adminResponsibleId: ADMIN_ID,
+        responsibles: [{ id: ADMIN_ID }],
+      });
+
+      await expect(service.transferAdmin('dep-1', STRANGER_ID, ADMIN_ID)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(dependentRepo.manager.transaction).not.toHaveBeenCalled();
     });
 
     it('rejects when the requester is not the current admin', async () => {

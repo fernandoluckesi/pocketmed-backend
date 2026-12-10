@@ -194,6 +194,14 @@ export class DependentsService {
    * a responsible for that dependent. This is a direct transfer (no invite /
    * acceptance) because the target already consented to being a responsible.
    * Used both from the dependent details screen and the account-deletion flow.
+   *
+   * Admin membership lives on the `dependent_responsibles.isAdmin` flag — that
+   * is what account deletion, `getDeletionImpact` and every permission check
+   * read. This used to update only the legacy `adminResponsibleId` pointer, so
+   * after "transferring" in the deletion flow the user was still the sole
+   * admin: deleting the account then erased the dependent (or was refused
+   * when it had a medical record). The flag, the requester's demotion and the
+   * legacy pointer are now written together in one transaction.
    */
   async transferAdmin(dependentId: string, newAdminId: string, requestUserId: string) {
     const dependent = await this.dependentRepository.findOne({
@@ -205,7 +213,12 @@ export class DependentsService {
       throw new NotFoundException('Dependent not found');
     }
 
-    if (dependent.adminResponsibleId !== requestUserId) {
+    // The flag is the source of truth; the legacy pointer is still accepted so
+    // rows predating the multi-admin migration keep working.
+    const requesterIsAdmin =
+      (await this.isAdmin(dependentId, requestUserId)) ||
+      dependent.adminResponsibleId === requestUserId;
+    if (!requesterIsAdmin) {
       throw new ForbiddenException('Only the admin responsible can transfer administration');
     }
 
@@ -220,8 +233,20 @@ export class DependentsService {
       );
     }
 
-    dependent.adminResponsibleId = newAdminId;
-    await this.dependentRepository.save(dependent);
+    await this.dependentRepository.manager.transaction(async (em) => {
+      await em.query(
+        'UPDATE dependent_responsibles SET isAdmin = 1 WHERE dependentId = ? AND patientId = ?',
+        [dependentId, newAdminId],
+      );
+      await em.query(
+        'UPDATE dependent_responsibles SET isAdmin = 0 WHERE dependentId = ? AND patientId = ?',
+        [dependentId, requestUserId],
+      );
+      await em.query('UPDATE dependents SET adminResponsibleId = ? WHERE id = ?', [
+        newAdminId,
+        dependentId,
+      ]);
+    });
 
     return {
       message: 'Administration transferred successfully',
