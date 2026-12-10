@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Ip,
   Param,
   Patch,
   Post,
@@ -60,7 +59,6 @@ export class ClinicsController {
   @ApiResponse({ status: 429, description: 'Too many requests' })
   async create(
     @Body() dto: CreateClinicDto,
-    @Ip() ip: string,
     @UploadedFile(
       createFileTypeValidationPipe({
         allowedMimeTypes: PROFILE_IMAGE_MIME_TYPES,
@@ -69,7 +67,7 @@ export class ClinicsController {
     )
     file?: Express.Multer.File,
   ) {
-    return this.clinicsService.create(dto, file, ip);
+    return this.clinicsService.create(dto, file);
   }
 
   @Get('mine')

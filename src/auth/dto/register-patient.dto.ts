@@ -20,6 +20,10 @@ export class RegisterPatientDto {
   name: string;
 
   @ApiProperty({ example: 'fernando.luckesi87' })
+  // Usernames are case-insensitive identities: always store them lowercase
+  // (iOS capitalises the first letter, which would otherwise create
+  // "Fernando" and "fernando" as different-looking handles).
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @IsString()
   @IsNotEmpty({ message: 'O nome de usuário é obrigatório' })
   @MaxLength(30, { message: 'Nome de usuário muito longo' })
@@ -75,7 +79,8 @@ export class RegisterPatientDto {
 
   @ApiProperty({
     required: false,
-    description: 'Cloudflare Turnstile token (required only when captcha is enabled)',
+    description:
+      'Deprecated and ignored: CAPTCHA was removed from signup. Still accepted so older app/web builds that send it are not rejected by forbidNonWhitelisted.',
   })
   @IsOptional()
   @IsString()

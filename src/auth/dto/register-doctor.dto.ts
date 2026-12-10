@@ -96,7 +96,8 @@ export class RegisterDoctorDto {
 
   @ApiProperty({
     required: false,
-    description: 'Cloudflare Turnstile token (required only when captcha is enabled)',
+    description:
+      'Deprecated and ignored: CAPTCHA was removed from signup. Still accepted so older app/web builds that send it are not rejected by forbidNonWhitelisted.',
   })
   @IsOptional()
   @IsString()
