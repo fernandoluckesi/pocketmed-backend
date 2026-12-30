@@ -57,6 +57,11 @@ export class ExamSchedule {
   })
   status: ExamScheduleStatus;
 
+  /** Set when the patient confirms they attended the exam (counts toward the
+   * daily health score). */
+  @Column({ type: 'datetime', nullable: true })
+  patientAttendedAt: Date | null;
+
   @Column({ type: 'text', nullable: true })
   resultText: string | null;
 

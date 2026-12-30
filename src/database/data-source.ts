@@ -46,6 +46,9 @@ import { MedicalAttachment } from '../entities/medical-attachment.entity';
 import { Report } from '../entities/report.entity';
 import { ExamRequest } from '../entities/exam-request.entity';
 import { TussProcedure } from '../entities/tuss-procedure.entity';
+import { HealthEntry } from '../entities/health-entry.entity';
+import { HealthGoals } from '../entities/health-goals.entity';
+import { HealthDailyMetric } from '../entities/health-daily-metric.entity';
 
 /**
  * Railway exposes a ready-to-use connection string (MYSQL_URL / MYSQL_PUBLIC_URL).
@@ -149,6 +152,9 @@ const AppDataSource = new DataSource({
     ExamRequest,
     MedicalAttachment,
     TussProcedure,
+    HealthEntry,
+    HealthGoals,
+    HealthDailyMetric,
   ],
   migrations: [__dirname + '/migrations/*{.ts,.js}'],
   synchronize: false,

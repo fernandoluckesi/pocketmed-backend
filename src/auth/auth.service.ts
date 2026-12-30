@@ -1970,6 +1970,13 @@ export class AuthService {
           [userId],
         );
 
+        // 4b) "Saúde do dia a dia" — self-tracking data, not a medical record,
+        //     so it is always erased. Explicit because a retained record
+        //     (step 6) keeps the `patients` row and the FK CASCADE won't fire.
+        for (const table of ['health_entries', 'health_daily_metrics', 'health_goals']) {
+          await queryRunner.query(`DELETE FROM \`${table}\` WHERE \`patientId\` = ?`, [userId]);
+        }
+
         // 5) The user's own profile image (erased either way).
         const patientRow: { profileImage: string | null }[] = await queryRunner.query(
           'SELECT `profileImage` FROM `patients` WHERE `id` = ?',

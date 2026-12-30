@@ -33,6 +33,9 @@ import { Prescription } from './entities/prescription.entity';
 import { Report } from './entities/report.entity';
 import { ExamRequest } from './entities/exam-request.entity';
 import { TussProcedure } from './entities/tuss-procedure.entity';
+import { HealthEntry } from './entities/health-entry.entity';
+import { HealthGoals } from './entities/health-goals.entity';
+import { HealthDailyMetric } from './entities/health-daily-metric.entity';
 import { MedicationCatalog } from './entities/medication-catalog.entity';
 import { DoctorAccessRequest } from './entities/doctor-access-request.entity';
 import { DoctorPermission } from './entities/doctor-permission.entity';
@@ -91,6 +94,7 @@ import { CertificatesModule } from './certificates/certificates.module';
 import { PrescriptionsModule } from './prescriptions/prescriptions.module';
 import { ReportsModule } from './reports/reports.module';
 import { ExamRequestsModule } from './exam-requests/exam-requests.module';
+import { DailyHealthModule } from './daily-health/daily-health.module';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { throttlerConfig } from './common/throttler.config';
 import { RequestContextMiddleware } from './audit/request-context.middleware';
@@ -193,6 +197,9 @@ import { AuditContextInterceptor } from './audit/audit-context.interceptor';
           CnesEstablishment,
           MedicalAttachment,
           TussProcedure,
+          HealthEntry,
+          HealthGoals,
+          HealthDailyMetric,
         ],
         migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
         synchronize: false,
@@ -232,6 +239,7 @@ import { AuditContextInterceptor } from './audit/audit-context.interceptor';
     PrescriptionsModule,
     ReportsModule,
     ExamRequestsModule,
+    DailyHealthModule,
     // Registered module-wide but deliberately NOT as a global guard: routes
     // opt in with `@UseGuards(ThrottlerGuard)` + `@Throttle(...)`. See
     // `common/throttler.config.ts` for why.

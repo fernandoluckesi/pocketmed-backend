@@ -57,6 +57,11 @@ export class Appointment {
   @Column({ type: 'timestamp', nullable: true })
   endedAt: Date | null;
 
+  /** Set when the patient confirms they attended (counts toward the daily
+   * health score). Independent of `status`, which the doctor drives. */
+  @Column({ type: 'datetime', nullable: true })
+  patientAttendedAt: Date | null;
+
   @Column({ type: 'int', nullable: true })
   durationSeconds: number | null;
 
