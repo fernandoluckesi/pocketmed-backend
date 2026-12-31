@@ -47,6 +47,21 @@ import { Report } from '../entities/report.entity';
 import { ExamRequest } from '../entities/exam-request.entity';
 import { TussProcedure } from '../entities/tuss-procedure.entity';
 import { HealthEntry } from '../entities/health-entry.entity';
+import { RewardCampaign } from '../entities/reward-campaign.entity';
+import { RewardRule } from '../entities/reward-rule.entity';
+import { RewardWallet } from '../entities/reward-wallet.entity';
+import { RewardOffer } from '../entities/reward-offer.entity';
+import { CouponRedemption } from '../entities/coupon-redemption.entity';
+import { CouponRedemptionEvent } from '../entities/coupon-redemption-event.entity';
+import { CouponProviderLog } from '../entities/coupon-provider-log.entity';
+import { CouponWebhookEvent } from '../entities/coupon-webhook-event.entity';
+import { SandboxProduct } from '../coupon-provider-sandbox/entities/sandbox-product.entity';
+import { SandboxOrder } from '../coupon-provider-sandbox/entities/sandbox-order.entity';
+import { SandboxVoucher } from '../coupon-provider-sandbox/entities/sandbox-voucher.entity';
+import { SandboxWebhookDelivery } from '../coupon-provider-sandbox/entities/sandbox-webhook-delivery.entity';
+import { PointsTransaction } from '../entities/points-transaction.entity';
+import { FraudEvent } from '../entities/fraud-event.entity';
+import { FraudReview } from '../entities/fraud-review.entity';
 import { HealthGoals } from '../entities/health-goals.entity';
 import { HealthDailyMetric } from '../entities/health-daily-metric.entity';
 
@@ -153,6 +168,21 @@ const AppDataSource = new DataSource({
     MedicalAttachment,
     TussProcedure,
     HealthEntry,
+    RewardCampaign,
+    RewardRule,
+    RewardWallet,
+    RewardOffer,
+    CouponRedemption,
+    CouponRedemptionEvent,
+    CouponProviderLog,
+    CouponWebhookEvent,
+    SandboxProduct,
+    SandboxOrder,
+    SandboxVoucher,
+    SandboxWebhookDelivery,
+    PointsTransaction,
+    FraudEvent,
+    FraudReview,
     HealthGoals,
     HealthDailyMetric,
   ],

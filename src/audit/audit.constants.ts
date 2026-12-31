@@ -55,6 +55,14 @@ export enum AuditResourceType {
   AUDIT_EVENT = 'AUDIT_EVENT',
   /** Credential document submitted by a doctor for verification. */
   DOCTOR_DOCUMENT = 'DOCTOR_DOCUMENT',
+  /** Hispora Benefícios (points program) — backoffice changes. */
+  REWARD_RULE = 'REWARD_RULE',
+  REWARD_CAMPAIGN = 'REWARD_CAMPAIGN',
+  REWARD_TRANSACTION = 'REWARD_TRANSACTION',
+  REWARD_WALLET = 'REWARD_WALLET',
+  FRAUD_EVENT = 'FRAUD_EVENT',
+  REWARD_OFFER = 'REWARD_OFFER',
+  COUPON_REDEMPTION = 'COUPON_REDEMPTION',
 }
 
 export enum AuditFailureReason {

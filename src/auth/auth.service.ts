@@ -1977,6 +1977,28 @@ export class AuthService {
           await queryRunner.query(`DELETE FROM \`${table}\` WHERE \`patientId\` = ?`, [userId]);
         }
 
+        // 4c) Hispora Benefícios — points, ledger and fraud flags. Not a medical
+        //     record and no legal retention duty, so always erased (fraud_reviews
+        //     go with their fraud_events via FK CASCADE).
+        //     Coupons too: their provider logs/webhooks (keyed by redemption),
+        //     then the redemptions (timeline events go via FK CASCADE). The
+        //     provider only ever had a pseudonymous customer reference.
+        for (const table of ['coupon_provider_logs', 'coupon_webhook_events']) {
+          await queryRunner.query(
+            `DELETE FROM \`${table}\` WHERE \`redemptionId\` IN
+               (SELECT \`id\` FROM \`coupon_redemptions\` WHERE \`patientId\` = ?)`,
+            [userId],
+          );
+        }
+        for (const table of [
+          'coupon_redemptions',
+          'fraud_events',
+          'points_transactions',
+          'reward_wallets',
+        ]) {
+          await queryRunner.query(`DELETE FROM \`${table}\` WHERE \`patientId\` = ?`, [userId]);
+        }
+
         // 5) The user's own profile image (erased either way).
         const patientRow: { profileImage: string | null }[] = await queryRunner.query(
           'SELECT `profileImage` FROM `patients` WHERE `id` = ?',
