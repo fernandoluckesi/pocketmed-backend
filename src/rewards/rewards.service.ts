@@ -19,7 +19,11 @@ import {
   RiskAssessment,
   severityFor,
 } from './rewards-risk.service';
+import { STREAK_LEVELS, streakUnits } from './rewards-streak';
 import { dayKey, weekKey } from './rewards-time';
+
+/** 2027-01-05 → 05/01. */
+const shortDay = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
 
 /** POST /rewards/sync re-evaluates at most this often per wallet. */
 export const SYNC_COOLDOWN_MS = 30_000;
@@ -57,6 +61,25 @@ export interface RewardsSummary {
     status: RuleStatus;
     steps?: { label: string; done: boolean }[];
   }[];
+  /** Constância ladder: current level/window and the levels of this cycle. */
+  streak: {
+    cycle: number;
+    level: string;
+    levelLabel: string;
+    progress: number;
+    target: number;
+    windowStart: string;
+    windowEnd: string;
+    points: number;
+    levels: {
+      key: string;
+      label: string;
+      target: number;
+      windowDays: number;
+      points: number;
+      done: boolean;
+    }[];
+  } | null;
   rules: {
     code: string;
     title: string;
@@ -221,13 +244,14 @@ export class RewardsService {
 
       if (!(await this.withinCaps(em, patientId, rule, campaign, event))) return false;
 
+      const points = rule.points * (event.units ?? 1);
       const review = rule.requiresReview || risk.score >= REVIEW_THRESHOLD;
       const tx = em.getRepository(PointsTransaction).create({
         patientId,
         walletId,
         type: 'credit',
         status: review ? 'pending' : 'approved',
-        points: rule.points,
+        points,
         eventType: rule.code,
         sourceEntityType: event.sourceEntityType,
         sourceEntityId: event.sourceEntityId,
@@ -251,10 +275,10 @@ export class RewardsService {
         .update()
         .set(
           review
-            ? { pendingPoints: () => `pendingPoints + ${Number(rule.points)}` }
+            ? { pendingPoints: () => `pendingPoints + ${Number(points)}` }
             : {
-                availablePoints: () => `availablePoints + ${Number(rule.points)}`,
-                lifetimeEarnedPoints: () => `lifetimeEarnedPoints + ${Number(rule.points)}`,
+                availablePoints: () => `availablePoints + ${Number(points)}`,
+                lifetimeEarnedPoints: () => `lifetimeEarnedPoints + ${Number(points)}`,
               },
         )
         .where('id = :walletId', { walletId })
@@ -456,9 +480,52 @@ export function buildSummary(input: {
     });
   }
 
+  const streakRule = rules.get('health_streak');
+  let streak: RewardsSummary['streak'] = null;
+  if (streakRule) {
+    const cur = snapshot.streak.current;
+    const levels = STREAK_LEVELS.map((l, idx) => ({
+      key: l.key,
+      label: l.label,
+      target: l.target,
+      windowDays: l.windowDays,
+      points: streakRule.points * streakUnits(l, cur.cycle),
+      done: idx < cur.levelIndex,
+    }));
+    streak = {
+      cycle: cur.cycle,
+      level: cur.level.key,
+      levelLabel: cur.level.label,
+      progress: cur.progress,
+      target: cur.level.target,
+      windowStart: cur.windowStart,
+      windowEnd: cur.windowEnd,
+      points: streakRule.points * cur.units,
+      levels,
+    };
+    challenges.unshift({
+      code: streakRule.code,
+      title: `${streakRule.name} · nível ${cur.level.label.toLowerCase()}`,
+      description: `Registre sua saúde em ${cur.level.target} dias diferentes até ${shortDay(cur.windowEnd)}. Ciclo ${cur.cycle}.`,
+      progress: cur.progress,
+      target: cur.level.target,
+      points: streak.points,
+      status: cur.progress > 0 ? 'in_progress' : 'available',
+      steps: levels.map((l) => ({
+        label: `${l.label}: ${l.target} dias em ${l.windowDays} · ${l.points} pts`,
+        done: l.done,
+      })),
+    });
+  }
+
   const ruleList: RewardsSummary['rules'] = [];
   for (const rule of rules.values()) {
-    if (rule.code === 'weekly_consistency' || CAMPAIGN_SCOPED_RULES.has(rule.code)) continue;
+    if (
+      rule.code === 'weekly_consistency' ||
+      rule.code === 'health_streak' ||
+      CAMPAIGN_SCOPED_RULES.has(rule.code)
+    )
+      continue;
     const mine = (t: (typeof txs)[number]) => t.eventType === rule.code;
     let status: RuleStatus;
     let progress: number | undefined;
@@ -519,6 +586,7 @@ export function buildSummary(input: {
       completed: weekStatus === 'approved' || weekStatus === 'pending',
     },
     challenges: campaignActive ? challenges : [],
+    streak: campaignActive ? streak : null,
     rules: campaignActive ? ruleList : [],
     limits: campaign
       ? {

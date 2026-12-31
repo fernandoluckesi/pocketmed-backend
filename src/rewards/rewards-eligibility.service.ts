@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { computeStreak, StreakState } from './rewards-streak';
 import { dayKey, weekKey } from './rewards-time';
 
 /** A grant the patient qualifies for, before caps/risk/idempotency. */
@@ -12,6 +13,8 @@ export interface EligibleEvent {
   sourceEntityType: string | null;
   sourceEntityId: string | null;
   description: string;
+  /** Multiplier over the rule's base points (streak levels); default 1. */
+  units?: number;
 }
 
 export interface OrganizationStep {
@@ -35,6 +38,8 @@ export interface EligibilitySnapshot {
   organizationSteps: OrganizationStep[];
   /** Second-week challenge: continuity after the first-week challenge. */
   continuitySteps: ChallengeStep[];
+  /** Constância ladder (days with a manual record since enrollment). */
+  streak: StreakState;
   /** Categories (metrics) that already have a first record. */
   recordedCategories: string[];
 }
@@ -214,6 +219,7 @@ export function buildSnapshot(input: {
     week: { key: thisWeek, daysLogged: daysThisWeek.size },
     organizationSteps,
     continuitySteps,
+    streak: computeStreak(allDays, dayKey(enrolledAt), dayKey(now)),
     recordedCategories,
   };
   if (!participant) return snapshot;
@@ -292,6 +298,19 @@ export function buildSnapshot(input: {
         description: 'Atividade física registrada no dia',
       });
     }
+  }
+
+  for (const a of snapshot.streak.achievements) {
+    events.push({
+      ruleCode: 'health_streak',
+      scope: `c${a.cycle}:${a.level.key}`,
+      periodDay: a.day,
+      periodWeek: null,
+      sourceEntityType: 'health_streak',
+      sourceEntityId: `c${a.cycle}:${a.level.key}`,
+      description: `Constância ${a.level.label.toLowerCase()} (ciclo ${a.cycle}): ${a.level.target} dias com registro`,
+      units: a.units,
+    });
   }
 
   for (const [week, days] of daysPerWeek) {

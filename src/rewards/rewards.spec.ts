@@ -4,7 +4,8 @@ import { validate } from 'class-validator';
 import { ManualAdjustmentDto, ReviewFraudEventDto } from './dto/rewards.dto';
 import { buildSnapshot, EntryRow, isProfileComplete } from './rewards-eligibility.service';
 import { scoreRisk, severityFor } from './rewards-risk.service';
-import { dayKey, weekKey } from './rewards-time';
+import { computeStreak } from './rewards-streak';
+import { addDays, dayKey, weekKey } from './rewards-time';
 import { buildSummary, RewardsService } from './rewards.service';
 import { RewardsAdminService } from './rewards-admin.service';
 import { campaign, fakeDb, rule } from './rewards.fakes.testspec';
@@ -182,6 +183,57 @@ describe('eligibility', () => {
   });
 });
 
+describe('constância (streak ladder)', () => {
+  const range = (from: string, n: number, step = 1) =>
+    Array.from({ length: n }, (_, k) => addDays(from, k * step));
+
+  it('pays 5 for 5 days in the first week, then starts the month window next day', () => {
+    const s = computeStreak(range('2027-01-01', 5), '2027-01-01', '2027-01-06');
+    expect(s.achievements.map((a) => [a.level.key, a.units, a.day])).toEqual([
+      ['week', 5, '2027-01-05'],
+    ]);
+    expect(s.current.level.key).toBe('month');
+    expect(s.current.windowStart).toBe('2027-01-06');
+    expect(s.current.windowEnd).toBe('2027-02-04');
+  });
+
+  it('missing a goal retries the same level in the next window', () => {
+    // 4 days in week 1 (miss), 5 days in week 2.
+    const days = [...range('2027-01-01', 4), ...range('2027-01-08', 5)];
+    const s = computeStreak(days, '2027-01-01', '2027-01-20');
+    expect(s.achievements).toHaveLength(1);
+    expect(s.achievements[0].day).toBe('2027-01-12');
+    expect(s.current.level.key).toBe('month');
+  });
+
+  it('climbs week → month → semester → year and doubles in the next cycle', () => {
+    const days = range('2027-01-01', 800);
+    const s = computeStreak(days, '2027-01-01', addDays('2027-01-01', 799));
+    const units = s.achievements.map((a) => `${a.cycle}:${a.level.key}:${a.units}`);
+    expect(units.slice(0, 6)).toEqual([
+      '1:week:5',
+      '1:month:20',
+      '1:semester:120',
+      '1:year:240',
+      '2:week:10',
+      '2:month:40',
+    ]);
+  });
+
+  it('ignores days before enrollment and in the future', () => {
+    const s = computeStreak(range('2026-12-20', 10), '2026-12-28', '2026-12-29');
+    expect(s.current.progress).toBe(2);
+    expect(s.achievements).toHaveLength(0);
+  });
+
+  it('becomes a health_streak event with idempotent scope and units', () => {
+    const entries = range('2026-12-24', 5).map((d) => entry('waterMl', `${d}T15:00:00Z`));
+    const s = snap({ entries, enrolledAt: new Date('2026-12-24T10:00:00Z') });
+    const ev = s.events.find((e) => e.ruleCode === 'health_streak');
+    expect(ev).toMatchObject({ scope: 'c1:week', units: 5, periodDay: '2026-12-28' });
+  });
+});
+
 describe('risk', () => {
   const base = {
     entries: [],
@@ -241,6 +293,7 @@ describe('RewardsService (in-memory ledger)', () => {
         week: { key: '2026-W53', daysLogged: 0 },
         organizationSteps: [],
         continuitySteps: [],
+        streak: computeStreak([], '2026-12-28', '2026-12-31'),
         recordedCategories: [],
       },
       entries: [],
