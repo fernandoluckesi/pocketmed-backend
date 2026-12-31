@@ -183,6 +183,28 @@ describe('eligibility', () => {
   });
 });
 
+describe('steps_day', () => {
+  it('pays once per day with ≥ 6,000 steps, only after enrollment and not in the future', () => {
+    const s = snap({
+      stepDays: ['2026-12-20', '2026-12-29', '2026-12-30', '2027-01-05'],
+      enrolledAt: new Date('2026-12-28T10:00:00Z'),
+    });
+    expect(codes(s).filter((c) => c.startsWith('steps_day'))).toEqual([
+      'steps_day:2026-12-29',
+      'steps_day:2026-12-30',
+    ]);
+  });
+
+  it('a steps day also counts for Constância', () => {
+    const s = snap({
+      stepDays: ['2026-12-24', '2026-12-25', '2026-12-26'],
+      entries: ['2026-12-27', '2026-12-28'].map((d) => entry('waterMl', `${d}T15:00:00Z`)),
+      enrolledAt: new Date('2026-12-24T10:00:00Z'),
+    });
+    expect(codes(s)).toContain('health_streak:c1:week');
+  });
+});
+
 describe('constância (streak ladder)', () => {
   const range = (from: string, n: number, step = 1) =>
     Array.from({ length: n }, (_, k) => addDays(from, k * step));

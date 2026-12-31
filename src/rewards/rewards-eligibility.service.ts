@@ -72,6 +72,8 @@ export const CONTINUITY_DAYS_TARGET = 7;
 export const CONTINUITY_CATEGORIES_TARGET = 3;
 /** Minimum exercise minutes in a day for `activity_day`. */
 export const ACTIVITY_MIN_MINUTES = 10;
+/** Minimum device steps in a day for `steps_day` (fixed points; more steps earn nothing extra). */
+export const STEPS_DAY_MIN = 6000;
 /** Recurring rules look back this far (covers the current and previous ISO week). */
 const RECURRING_LOOKBACK_DAYS = 14;
 
@@ -140,11 +142,20 @@ export class RewardsEligibilityService {
       createdAt: new Date(r.createdAt),
     }));
 
+    const stepDays: string[] = (
+      await this.dataSource.query(
+        `SELECT DATE_FORMAT(date, '%Y-%m-%d') AS d FROM health_daily_metrics
+         WHERE patientId = ? AND steps >= ?`,
+        [patientId, STEPS_DAY_MIN],
+      )
+    ).map((r: { d: string }) => r.d);
+
     const snapshot = buildSnapshot({
       patient,
       hasDependent: Number(deps?.c ?? 0) > 0,
       hasGoals: Number(goals?.c ?? 0) > 0,
       entries,
+      stepDays,
       enrolledAt,
       now,
     });
@@ -158,10 +169,15 @@ export function buildSnapshot(input: {
   hasDependent: boolean;
   hasGoals: boolean;
   entries: EntryRow[];
+  /** Device days (YYYY-MM-DD, patient's local day) with ≥ STEPS_DAY_MIN steps. */
+  stepDays?: string[];
   enrolledAt: Date;
   now: Date;
 }): EligibilitySnapshot {
   const { patient, hasDependent, hasGoals, entries, enrolledAt, now } = input;
+  const today = dayKey(now);
+  // Never future days (device clocks/timezones can run ahead).
+  const stepDays = [...new Set(input.stepDays ?? [])].filter((d) => d <= today).sort();
   const thisWeek = weekKey(now);
   const participant =
     !!patient &&
@@ -219,7 +235,8 @@ export function buildSnapshot(input: {
     week: { key: thisWeek, daysLogged: daysThisWeek.size },
     organizationSteps,
     continuitySteps,
-    streak: computeStreak(allDays, dayKey(enrolledAt), dayKey(now)),
+    // Constância counts a manual record or a day with enough steps.
+    streak: computeStreak([...allDays, ...stepDays], dayKey(enrolledAt), today),
     recordedCategories,
   };
   if (!participant) return snapshot;
@@ -298,6 +315,19 @@ export function buildSnapshot(input: {
         description: 'Atividade física registrada no dia',
       });
     }
+  }
+
+  for (const day of stepDays) {
+    if (day < minDay) continue;
+    events.push({
+      ruleCode: 'steps_day',
+      scope: day,
+      periodDay: day,
+      periodWeek: weekKey(new Date(`${day}T15:00:00Z`)), // noon in Brasília
+      sourceEntityType: 'health_day',
+      sourceEntityId: day,
+      description: `${STEPS_DAY_MIN.toLocaleString('pt-BR')} passos no dia`,
+    });
   }
 
   for (const a of snapshot.streak.achievements) {

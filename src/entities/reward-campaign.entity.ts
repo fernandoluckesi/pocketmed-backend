@@ -34,7 +34,7 @@ export class RewardCampaign {
   endsAt: Date | null;
 
   /** Max points per day from `daily` rules. */
-  @Column({ type: 'int', default: 10 })
+  @Column({ type: 'int', default: 15 })
   dailyRecurringCap: number;
 
   /** Max points per ISO week from `daily` + `weekly` rules. */
