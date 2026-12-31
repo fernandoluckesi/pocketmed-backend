@@ -707,9 +707,7 @@ export class AuthService {
     // accounts never go through email verification, so this only affects the
     // regular patient/doctor path.
     if (user.emailVerified === false) {
-      const verificationCode = this.generateVerificationCode();
-      user.verificationCode = verificationCode;
-      user.verificationCodeExpiry = new Date(Date.now() + 15 * 60 * 1000);
+      const verificationCode = this.emailVerificationCodeFor(user);
       await this.saveUser(user);
       // Best-effort resend — a mail hiccup must not break issuing the token.
       await this.emailService
@@ -937,11 +935,7 @@ export class AuthService {
       throw new BadRequestException('Email already verified');
     }
 
-    const verificationCode = this.generateVerificationCode();
-    const verificationCodeExpiry = new Date(Date.now() + 15 * 60 * 1000);
-
-    user.verificationCode = verificationCode;
-    user.verificationCodeExpiry = verificationCodeExpiry;
+    const verificationCode = this.emailVerificationCodeFor(user);
 
     await this.saveUser(user);
     await this.emailService.sendEmailVerificationCode(user.email, verificationCode, user.name);
@@ -1716,6 +1710,28 @@ export class AuthService {
     }
 
     return this.patientRepository.save(user as Patient);
+  }
+
+  /**
+   * E-mail verification code for login/resend of an unverified account.
+   * While the current code is still valid it is kept (only its expiry is
+   * renewed), so every e-mail the user received in that window carries the
+   * same code. Before, each login/resend minted a new code and the code in
+   * an earlier e-mail failed with "Código inválido" — e.g. the same account
+   * signed in on two phones, or the user logging in again before typing it.
+   */
+  emailVerificationCodeFor(
+    user: { verificationCode?: string | null; verificationCodeExpiry?: Date | null },
+    now = new Date(),
+  ): string {
+    const valid =
+      !!user.verificationCode &&
+      !!user.verificationCodeExpiry &&
+      new Date(user.verificationCodeExpiry).getTime() > now.getTime();
+    const code = valid ? (user.verificationCode as string) : this.generateVerificationCode();
+    user.verificationCode = code;
+    user.verificationCodeExpiry = new Date(now.getTime() + 15 * 60 * 1000);
+    return code;
   }
 
   private generateVerificationCode(): string {
